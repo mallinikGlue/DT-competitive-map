@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Discount Tire — Competitive Map</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; display: flex; height: 100vh; overflow: hidden; background: #111827; }
+
+    /* ── SIDEBAR ── */
+    #sidebar { width: 320px; min-width: 320px; background: #111827; color: #e5e7eb; display: flex; flex-direction: column; overflow: hidden; border-right: 1px solid #1f2937; }
+    #sidebar-header { background: #0f172a; padding: 14px 18px 12px; border-bottom: 1px solid #1f2937; flex-shrink: 0; }
+    #sidebar-header .brand { font-size: 10px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: #3b82f6; margin-bottom: 3px; }
+    #sidebar-header h1 { font-size: 16px; font-weight: 700; color: #f9fafb; }
+    #sidebar-header p  { font-size: 11px; color: #6b7280; margin-top: 1px; }
+
+    /* ── TABS ── */
+    #tab-nav { display: flex; background: #0f172a; border-bottom: 1px solid #1f2937; flex-shrink: 0; }
+    .tab-btn { flex: 1; padding: 9px 0; font-size: 12px; font-weight: 600; text-align: center; cursor: pointer; color: #6b7280; border: none; background: transparent; border-bottom: 2px solid transparent; transition: all 0.2s; }
+    .tab-btn:hover { color: #d1d5db; }
+    .tab-btn.active { color: #3b82f6; border-bottom-color: #3b82f6; }
+    .tab-panel { display: none; flex-direction: column; flex-grow: 1; overflow: hidden; }
+    .tab-panel.active { display: flex; }
+
+    /* ── SHARED COMPONENTS ── */
+    .section-label { font-size: 10px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: #6b7280; margin-bottom: 9px; }
+    .scrollable { flex-grow: 1; overflow-y: auto; padding: 12px 14px; }
+    .scrollable::-webkit-scrollbar { width: 4px; }
+    .scrollable::-webkit-scrollbar-thumb { background: #374151; border-radius: 2px; }
+
+    /* ── MAP TAB ── */
+    #search-wrap { padding: 10px 14px; background: #0f172a; border-bottom: 1px solid #1f2937; flex-shrink: 0; }
+    #search-input { width: 100%; padding: 7px 11px; border-radius: 7px; border: 1px solid #374151; background: #1f2937; color: #f3f4f6; font-size: 13px; outline: none; transition: border-color 0.2s; }
+    #search-input:focus { border-color: #3b82f6; }
+    #search-input::placeholder { color: #6b7280; }
+
+    /* Data source toggle */
+    #source-bar { display: flex; align-items: center; gap: 8px; padding: 8px 14px; background: #0a0f1a; border-bottom: 1px solid #1f2937; flex-shrink: 0; }
+    #source-bar .src-label { font-size: 10px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.8px; }
+    .src-btn { padding: 4px 10px; border-radius: 5px; font-size: 11px; font-weight: 600; border: 1px solid #374151; background: transparent; color: #9ca3af; cursor: pointer; transition: all 0.2s; }
+    .src-btn.active { background: #1e3a5f; color: #60a5fa; border-color: #2563eb; }
+    .src-btn:hover:not(.active) { color: #d1d5db; }
+    #reload-area-btn { margin-left: auto; padding: 4px 10px; border-radius: 5px; font-size: 11px; font-weight: 600; border: 1px solid #374151; background: transparent; color: #9ca3af; cursor: pointer; transition: all 0.2s; display: none; }
+    #reload-area-btn.visible { display: block; }
+    #reload-area-btn:hover { color: #d1d5db; border-color: #9ca3af; }
+    #reload-area-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    #layers-wrap { padding: 11px 14px; border-bottom: 1px solid #1f2937; flex-shrink: 0; }
+    .layer-row { display: flex; align-items: center; gap: 9px; margin-bottom: 6px; cursor: pointer; user-select: none; }
+    .layer-row input[type="checkbox"] { cursor: pointer; accent-color: #3b82f6; width: 13px; height: 13px; }
+    .layer-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; border: 2px solid rgba(255,255,255,0.2); }
+    .layer-name { font-size: 13px; flex-grow: 1; }
+    .layer-count { font-size: 10px; color: #9ca3af; background: #1f2937; padding: 1px 6px; border-radius: 20px; min-width: 26px; text-align: center; }
+    .layer-src { font-size: 9px; padding: 1px 5px; border-radius: 3px; font-weight: 700; }
+    .layer-src.google { background: #14532d; color: #4ade80; }
+    .layer-src.osm { background: #1f2937; color: #6b7280; }
+
+    #radius-wrap { padding: 10px 14px; border-bottom: 1px solid #1f2937; flex-shrink: 0; }
+    .radius-row { display: flex; align-items: center; gap: 10px; margin-top: 5px; }
+    #radius-slider { flex-grow: 1; accent-color: #3b82f6; cursor: pointer; }
+    #radius-label { font-size: 13px; color: #e5e7eb; min-width: 40px; text-align: right; font-weight: 600; }
+
+    /* Info panel */
+    .hint-msg { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 20px 0; color: #6b7280; font-size: 13px; text-align: center; line-height: 1.5; }
+    .hint-msg .icon { font-size: 26px; }
+    .selected-store-card { background: #1e3a5f; border: 1px solid #2563eb; border-radius: 8px; padding: 10px 12px; margin-bottom: 11px; }
+    .selected-store-card .store-title { font-weight: 700; color: #60a5fa; font-size: 13px; }
+    .selected-store-card .store-addr { font-size: 11px; color: #9ca3af; margin-top: 2px; }
+    .store-src-badge { display: inline-block; font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 3px; margin-top: 4px; }
+    .store-src-badge.google { background: #14532d; color: #4ade80; }
+    .store-src-badge.osm { background: #1f2937; color: #6b7280; }
+    .nearby-header { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: #6b7280; margin-bottom: 7px; }
+    .comp-card { background: #1f2937; border-radius: 7px; padding: 9px 11px; margin-bottom: 6px; border-left: 3px solid; }
+    .comp-card .comp-name { font-weight: 600; color: #f3f4f6; font-size: 13px; }
+    .comp-card .comp-addr { font-size: 11px; color: #9ca3af; margin-top: 2px; line-height: 1.4; }
+    .comp-card .comp-dist { font-size: 12px; font-weight: 700; margin-top: 4px; }
+    .no-comp { color: #6b7280; font-size: 13px; padding: 8px 0; }
+
+    /* ── PROMOS TAB ── */
+    #token-setup-promos { padding: 12px 14px; background: #1a2236; border-bottom: 1px solid #1f2937; flex-shrink: 0; }
+    #token-setup-promos .setup-note { font-size: 11px; color: #6b7280; margin-bottom: 8px; line-height: 1.5; }
+    #token-setup-promos .setup-note a { color: #60a5fa; text-decoration: none; }
+    .token-row { display: flex; gap: 7px; }
+    .token-input { flex-grow: 1; padding: 7px 10px; border-radius: 7px; border: 1px solid #374151; background: #0f172a; color: #f3f4f6; font-size: 12px; outline: none; font-family: monospace; }
+    .token-input:focus { border-color: #3b82f6; }
+    .token-input::placeholder { color: #4b5563; }
+    .save-btn { padding: 7px 12px; border-radius: 7px; border: none; background: #2563eb; color: white; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background 0.2s; }
+    .save-btn:hover { background: #1d4ed8; }
+    #promo-controls { display: flex; align-items: center; gap: 8px; padding: 9px 14px; border-bottom: 1px solid #1f2937; background: #0f172a; flex-shrink: 0; }
+    #refresh-btn { display: flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: 7px; border: none; background: #1e40af; color: white; font-size: 12px; font-weight: 600; cursor: pointer; transition: background 0.2s; }
+    #refresh-btn:hover { background: #1d4ed8; }
+    #refresh-btn:disabled { background: #374151; cursor: not-allowed; }
+    #last-checked { font-size: 11px; color: #6b7280; flex-grow: 1; text-align: right; }
+    .promo-section { margin-bottom: 18px; }
+    .promo-section-header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid #1f2937; }
+    .promo-section-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .promo-section-name { font-size: 13px; font-weight: 700; color: #f3f4f6; flex-grow: 1; }
+    .ext-link { font-size: 10px; color: #6b7280; text-decoration: none; padding: 3px 7px; border-radius: 4px; border: 1px solid #374151; transition: all 0.2s; margin-left: 3px; }
+    .ext-link:hover { color: #d1d5db; border-color: #6b7280; }
+    .ad-card { background: #1f2937; border-radius: 8px; padding: 10px 12px; margin-bottom: 7px; border-left: 3px solid #374151; }
+    .ad-card:hover { border-left-color: #3b82f6; }
+    .ad-page { font-size: 10px; font-weight: 700; color: #9ca3af; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 4px; }
+    .ad-title { font-size: 13px; font-weight: 600; color: #f3f4f6; margin-bottom: 4px; line-height: 1.4; }
+    .ad-body { font-size: 12px; color: #9ca3af; line-height: 1.4; margin-bottom: 6px; }
+    .ad-meta { display: flex; align-items: center; gap: 8px; font-size: 10px; color: #6b7280; }
+    .ad-view-link { color: #60a5fa; text-decoration: none; font-weight: 600; margin-left: auto; }
+    .ad-view-link:hover { text-decoration: underline; }
+    .no-ads-msg { font-size: 12px; color: #6b7280; padding: 6px 0; font-style: italic; }
+    .no-token-msg { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 30px 20px; text-align: center; color: #6b7280; }
+    .no-token-msg .icon { font-size: 30px; }
+    .no-token-msg p { font-size: 13px; line-height: 1.6; }
+
+    /* ── SETTINGS TAB ── */
+    .settings-section { padding: 14px; border-bottom: 1px solid #1f2937; }
+    .settings-title { font-size: 12px; font-weight: 700; color: #93c5fd; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
+    .settings-desc { font-size: 11px; color: #6b7280; margin-bottom: 10px; line-height: 1.5; }
+    .settings-desc a { color: #60a5fa; text-decoration: none; }
+    .settings-desc a:hover { text-decoration: underline; }
+    .token-status { font-size: 11px; margin-top: 7px; padding: 5px 9px; border-radius: 5px; }
+    .token-status.ok { background: #14532d22; color: #4ade80; border: 1px solid #14532d; }
+    .token-status.missing { background: #7f1d1d22; color: #fca5a5; border: 1px solid #7f1d1d; }
+
+    /* ── MAP ── */
+    #map { flex-grow: 1; position: relative; }
+
+    /* Google badge on map */
+    #google-badge {
+      position: absolute; bottom: 30px; right: 10px; z-index: 1000;
+      background: rgba(17,24,39,0.85); border: 1px solid #374151;
+      border-radius: 6px; padding: 5px 10px; font-size: 11px; color: #4ade80;
+      font-weight: 700; pointer-events: none; display: none;
+    }
+    #google-badge.visible { display: block; }
+
+    /* ── LOADING ── */
+    #loading-overlay { position: fixed; inset: 0; background: rgba(17,24,39,0.93); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 9999; gap: 14px; }
+    .spinner { width: 44px; height: 44px; border: 4px solid #374151; border-top-color: #3b82f6; border-radius: 50%; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #loading-overlay .load-title { font-size: 15px; font-weight: 700; color: #f9fafb; }
+    #loading-status { font-size: 13px; color: #9ca3af; max-width: 280px; text-align: center; }
+    .load-chains { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: 320px; }
+    .load-chain-chip { font-size: 11px; padding: 3px 10px; border-radius: 20px; background: #1f2937; color: #9ca3af; transition: all 0.3s; }
+    .load-chain-chip.done { background: #1e3a5f; color: #60a5fa; }
+    .load-chain-chip.loading { background: #312e81; color: #a5b4fc; font-weight: 700; }
+    .load-chain-chip.google { background: #14532d; color: #4ade80; font-weight: 700; }
+
+    .spin-sm { display: inline-block; width: 12px; height: 12px; border: 2px solid rgba(255,255,255,0.3); border-top-color: white; border-radius: 50%; animation: spin 0.7s linear infinite; }
+
+    /* ── LEAFLET POPUP ── */
+    .leaflet-popup-content-wrapper { background: #1f2937 !important; border: 1px solid #374151 !important; border-radius: 8px !important; color: #f3f4f6 !important; box-shadow: 0 4px 20px rgba(0,0,0,0.4) !important; }
+    .leaflet-popup-tip { background: #1f2937 !important; }
+    .leaflet-popup-close-button { color: #9ca3af !important; }
+  </style>
+</head>
+<body>
+
+<div id="sidebar">
+  <div id="sidebar-header">
+    <div class="brand">Discount Tire</div>
+    <h1>Competitive Map</h1>
+    <p>US Store Locations &amp; Competitor Intelligence</p>
+  </div>
+
+  <div id="tab-nav">
+    <button class="tab-btn active" data-tab="map">🗺 Map</button>
+    <button class="tab-btn" data-tab="promos">📣 Promos</button>
+    <button class="tab-btn" data-tab="settings">⚙️ Settings</button>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════ MAP TAB -->
+  <div id="tab-map" class="tab-panel active">
+    <div id="search-wrap">
+      <input id="search-input" type="text" placeholder="Search city, state, or zip…" />
+    </div>
+
+    <!-- Data source toggle -->
+    <div id="source-bar">
+      <span class="src-label">Source</span>
+      <button class="src-btn active" data-src="osm" title="OpenStreetMap (free, global)">OpenStreetMap</button>
+      <button class="src-btn" data-src="google" title="Google Places (verified, requires API key)">Google Places</button>
+      <button id="reload-area-btn" title="Reload visible area from Google Places">↺ Reload area</button>
+    </div>
+
+    <div id="layers-wrap">
+      <div class="section-label">Layers</div>
+      <div id="layer-list"></div>
+    </div>
+
+    <div id="radius-wrap">
+      <div class="section-label">Competitor radius</div>
+      <div class="radius-row">
+        <input type="range" id="radius-slider" min="1" max="50" value="10" step="1" />
+        <span id="radius-label">10 mi</span>
+      </div>
+    </div>
+
+    <div class="scrollable">
+      <div class="section-label">Location details</div>
+      <div id="info-content">
+        <div class="hint-msg">
+          <div class="icon">🔵</div>
+          <div>Click a <strong style="color:#60a5fa">Discount Tire</strong> marker to see nearby competitors within the selected radius.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════ PROMOS TAB -->
+  <div id="tab-promos" class="tab-panel">
+    <div id="token-setup-promos">
+      <div class="section-label">Meta Ad Library</div>
+      <div class="setup-note">Get a free token at <a href="https://www.facebook.com/ads/library/api" target="_blank">facebook.com/ads/library/api</a>. Saved locally in your browser.</div>
+      <div class="token-row">
+        <input id="meta-token-input" class="token-input" type="password" placeholder="Paste Meta access token…" />
+        <button id="save-meta-btn" class="save-btn">Save</button>
+      </div>
+    </div>
+    <div id="promo-controls">
+      <button id="refresh-btn">▶ Fetch Ads</button>
+      <div id="last-checked">Not yet fetched</div>
+    </div>
+    <div class="scrollable">
+      <div id="promo-content">
+        <div class="no-token-msg">
+          <div class="icon">📣</div>
+          <p>Add your Meta Ad Library token above and click <strong>Fetch Ads</strong> to pull active competitor ads.</p>
+          <p style="margin-top:8px;font-size:11px;color:#4b5563">Google Ads quick-links appear per competitor for manual cross-checking.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════ SETTINGS TAB -->
+  <div id="tab-settings" class="tab-panel">
+    <div class="scrollable" style="padding:0;">
+
+      <!-- Google Places API -->
+      <div class="settings-section">
+        <div class="settings-title">📍 Google Places API Key</div>
+        <div class="settings-desc">
+          Powers verified store locations from Google Maps data.<br>
+          Set up at <a href="https://console.cloud.google.com" target="_blank">console.cloud.google.com</a> — enable <strong>Places API</strong>, create an API key. Free tier ($200/mo credit) is more than enough.
+        </div>
+        <div class="token-row">
+          <input id="google-key-input" class="token-input" type="password" placeholder="Paste Google API key…" />
+          <button id="save-google-btn" class="save-btn">Save</button>
+        </div>
+        <div id="google-key-status" class="token-status missing">No key saved — using OpenStreetMap</div>
+      </div>
+
+      <!-- Meta Ad Library -->
+      <div class="settings-section">
+        <div class="settings-title">📣 Meta Ad Library Token</div>
+        <div class="settings-desc">
+          Powers the Promos tab. Get a free token at <a href="https://www.facebook.com/ads/library/api" target="_blank">facebook.com/ads/library/api</a> — log in, click "Get Started".
+        </div>
+        <div class="token-row">
+          <input id="meta-key-input" class="token-input" type="password" placeholder="Paste Meta access token…" />
+          <button id="save-meta-settings-btn" class="save-btn">Save</button>
+        </div>
+        <div id="meta-key-status" class="token-status missing">No token saved</div>
+      </div>
+
+      <!-- About -->
+      <div class="settings-section">
+        <div class="settings-title">ℹ️ About This Tool</div>
+        <div class="settings-desc" style="margin-bottom:0;line-height:1.7">
+          <strong style="color:#d1d5db">OpenStreetMap mode</strong> — loads community-maintained location data. Free, covers the whole US on startup, but can include occasional false positives.<br><br>
+          <strong style="color:#d1d5db">Google Places mode</strong> — loads verified location data from Google Maps for the area currently on screen. Switch source in the Map tab, then use <em>Reload area</em> as you navigate.<br><br>
+          <strong style="color:#d1d5db">Location data</strong> is cached in your browser session so panning doesn't re-fetch the same area.
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+</div><!-- /sidebar -->
+
+<div id="map">
+  <div id="google-badge">✓ Google Places</div>
+</div>
+
+<div id="loading-overlay">
+  <div class="spinner"></div>
+  <div class="load-title">Loading store data</div>
+  <div id="loading-status">Connecting to OpenStreetMap…</div>
+  <div class="load-chains" id="load-chips"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+'use strict';
+
+// ═══════════════════════════════════════════════════════════════════════════
+// CHAIN CONFIG
+// ═══════════════════════════════════════════════════════════════════════════
+// US area filter for Overpass — uses the OSM relation for the United States
+// (excludes Bahamas, Caribbean, etc. that fall inside a raw bounding box)
+const OSM_US_AREA = 'area["ISO3166-1"="US"][admin_level=2]->.usa;';
+const IN_USA = '(area.usa)';
+
+const CHAINS = [
+  {
+    id: 'discount-tire',
+    label: "Discount Tire / America's Tire",
+    color: '#3b82f6', isDT: true,
+    osmQuery: `${OSM_US_AREA}(node["name"~"Discount Tire|America's Tire",i]${IN_USA};way["name"~"Discount Tire|America's Tire",i]${IN_USA};);`,
+    placesQueries: ["Discount Tire", "America's Tire"],
+    metaSearch: null, googleSearch: null
+  },
+  {
+    id: 'les-schwab', label: 'Les Schwab', color: '#ef4444',
+    osmQuery: `${OSM_US_AREA}(node["name"~"Les Schwab",i]${IN_USA};way["name"~"Les Schwab",i]${IN_USA};);`,
+    placesQueries: ['Les Schwab Tires'],
+    metaSearch: 'Les Schwab Tires', googleSearch: 'Les Schwab Tires'
+  },
+  {
+    id: 'belle-tire', label: 'Belle Tire', color: '#f97316',
+    osmQuery: `${OSM_US_AREA}(node["name"~"Belle Tire",i]${IN_USA};way["name"~"Belle Tire",i]${IN_USA};);`,
+    placesQueries: ['Belle Tire'],
+    metaSearch: 'Belle Tire', googleSearch: 'Belle Tire'
+  },
+  {
+    id: 'mavis', label: 'Mavis', color: '#a855f7',
+    osmQuery: `${OSM_US_AREA}(node["name"~"Mavis",i]${IN_USA};way["name"~"Mavis",i]${IN_USA};);`,
+    placesQueries: ['Mavis Discount Tire'],
+    metaSearch: 'Mavis Discount Tire', googleSearch: 'Mavis Discount Tire'
+  },
+  {
+    id: 'tire-discounters', label: 'Tire Discounters', color: '#22c55e',
+    osmQuery: `${OSM_US_AREA}(node["name"~"Tire Discounters",i]${IN_USA};way["name"~"Tire Discounters",i]${IN_USA};);`,
+    placesQueries: ['Tire Discounters'],
+    metaSearch: 'Tire Discounters', googleSearch: 'Tire Discounters'
+  },
+  {
+    id: 'pep-boys', label: 'Pep Boys', color: '#eab308',
+    osmQuery: `${OSM_US_AREA}(node["name"~"Pep Boys",i]${IN_USA};way["name"~"Pep Boys",i]${IN_USA};);`,
+    placesQueries: ['Pep Boys'],
+    metaSearch: 'Pep Boys', googleSearch: 'Pep Boys'
+  },
+  {
+    id: 'costco-tire', label: 'Costco Tire', color: '#14b8a6',
+    osmQuery: `${OSM_US_AREA}(node["name"="Costco Tire Service Center"]${IN_USA};way["name"="Costco Tire Service Center"]${IN_USA};node["name"~"Costco",i]["shop"~"tyres|tire",i]${IN_USA};way["name"~"Costco",i]["shop"~"tyres|tire",i]${IN_USA};);`,
+    placesQueries: ['Costco Tire Service Center'],
+    metaSearch: 'Costco Tire', googleSearch: 'Costco Tire Service Center'
+  },
+  {
+    id: 'walmart-tire', label: 'Walmart Tire', color: '#0ea5e9',
+    osmQuery: `${OSM_US_AREA}(node["name"="Walmart Auto Care Center"]${IN_USA};way["name"="Walmart Auto Care Center"]${IN_USA};);`,
+    placesQueries: ['Walmart Auto Care Center'],
+    metaSearch: 'Walmart Auto Care Center', googleSearch: 'Walmart Auto Care Center'
+  }
+];
+
+// ═══════════════════════════════════════════════════════════════════════════
+// MAP
+// ═══════════════════════════════════════════════════════════════════════════
+const map = L.map('map', { center: [39.5, -98.35], zoom: 5 });
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  maxZoom: 19
+}).addTo(map);
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════════════════
+const layerGroups = {};   // id → L.layerGroup
+const storeData   = {};   // id → [store]
+const dataSource  = {};   // id → 'osm' | 'google'
+const visibility  = {};
+let radiusMiles   = 10;
+let activeCircle  = null;
+let selectedStore = null;
+let currentSource = 'osm';  // 'osm' or 'google'
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STORAGE KEYS
+// ═══════════════════════════════════════════════════════════════════════════
+const KEY_GOOGLE = 'compmap_google_key';
+const KEY_META   = 'compmap_meta_token';
+const getGoogleKey = () => localStorage.getItem(KEY_GOOGLE) || '';
+const getMetaToken = () => localStorage.getItem(KEY_META)   || '';
+const setGoogleKey = v => v ? localStorage.setItem(KEY_GOOGLE, v) : localStorage.removeItem(KEY_GOOGLE);
+const setMetaToken = v => v ? localStorage.setItem(KEY_META, v)   : localStorage.removeItem(KEY_META);
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ICONS
+// ═══════════════════════════════════════════════════════════════════════════
+function makeCircleIcon(color, r = 8, isDT = false, verified = false) {
+  const size = r * 2 + 4;
+  const inner = isDT ? `<circle cx="${r+2}" cy="${r+2}" r="${r*0.42}" fill="white"/>` : '';
+  const ring  = verified ? `<circle cx="${r+2}" cy="${r+2}" r="${r+1}" fill="none" stroke="#4ade80" stroke-width="1.5" stroke-dasharray="3,2"/>` : '';
+  return L.divIcon({
+    className: '',
+    html: `<svg width="${size+4}" height="${size+4}" viewBox="0 0 ${size+4} ${size+4}" xmlns="http://www.w3.org/2000/svg">
+      ${ring}
+      <circle cx="${r+4}" cy="${r+4}" r="${r}" fill="${color}" stroke="white" stroke-width="2"/>${inner}</svg>`,
+    iconSize: [size+4, size+4], iconAnchor: [r+4, r+4]
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// DISTANCE
+// ═══════════════════════════════════════════════════════════════════════════
+function distMiles(a, b, c, d) {
+  const R=3958.8, dLat=(c-a)*Math.PI/180, dLon=(d-b)*Math.PI/180;
+  const x=Math.sin(dLat/2)**2+Math.cos(a*Math.PI/180)*Math.cos(c*Math.PI/180)*Math.sin(dLon/2)**2;
+  return R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// NEARBY & INFO PANEL
+// ═══════════════════════════════════════════════════════════════════════════
+function getNearby(lat, lon) {
+  const out = [];
+  CHAINS.filter(c=>!c.isDT).forEach(chain => {
+    (storeData[chain.id]||[]).forEach(s => {
+      const d = distMiles(lat,lon,s.lat,s.lon);
+      if (d <= radiusMiles) out.push({chain,store:s,dist:d});
+    });
+  });
+  return out.sort((a,b)=>a.dist-b.dist);
+}
+
+function renderInfoPanel() {
+  const panel = document.getElementById('info-content');
+  if (!selectedStore) {
+    panel.innerHTML = `<div class="hint-msg"><div class="icon">🔵</div>
+      <div>Click a <strong style="color:#60a5fa">Discount Tire</strong> marker to see nearby competitors.</div></div>`;
+    return;
+  }
+  const nearby = getNearby(selectedStore.lat, selectedStore.lon);
+  const s = selectedStore;
+  const srcBadge = s.source === 'google'
+    ? `<span class="store-src-badge google">✓ Google verified</span>`
+    : `<span class="store-src-badge osm">OpenStreetMap</span>`;
+  let html = `<div class="selected-store-card">
+    <div class="store-title">📍 ${s.name}</div>
+    ${s.address?`<div class="store-addr">${s.address}</div>`:''}
+    ${srcBadge}
+  </div>
+  <div class="nearby-header">Within ${radiusMiles} mi — ${nearby.length} competitor${nearby.length!==1?'s':''}</div>`;
+  if (!nearby.length) {
+    html += `<div class="no-comp">No tracked competitors within ${radiusMiles} miles.</div>`;
+  } else {
+    nearby.forEach(({chain,store,dist}) => {
+      const addr = [store.name!==chain.label?store.name:'',store.address].filter(Boolean).join(' · ');
+      html += `<div class="comp-card" style="border-left-color:${chain.color}">
+        <div class="comp-name">${chain.label}</div>
+        ${addr?`<div class="comp-addr">${addr}</div>`:''}
+        <div class="comp-dist" style="color:${chain.color}">${dist.toFixed(1)} mi away</div>
+      </div>`;
+    });
+  }
+  panel.innerHTML = html;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PLOT CHAIN
+// ═══════════════════════════════════════════════════════════════════════════
+function plotChain(chain, stores, verified = false) {
+  // Remove old layer
+  if (layerGroups[chain.id]) {
+    map.removeLayer(layerGroups[chain.id]);
+  }
+
+  const group = L.layerGroup();
+  const r = chain.isDT ? 10 : 7;
+  const icon = makeCircleIcon(chain.color, r, chain.isDT, verified);
+
+  stores.forEach(store => {
+    const marker = L.marker([store.lat, store.lon], { icon });
+    const srcLine = store.source === 'google' ? '<div style="font-size:10px;color:#4ade80;margin-top:2px">✓ Google verified</div>' : '';
+    marker.bindPopup(`<div style="font-family:'Segoe UI',sans-serif;min-width:170px">
+      <div style="font-weight:700;color:${chain.color};font-size:14px">${chain.label}</div>
+      ${store.name&&store.name!==chain.label?`<div style="font-size:12px;color:#d1d5db;margin-top:2px">${store.name}</div>`:''}
+      <div style="font-size:11px;color:#9ca3af;margin-top:3px">${store.address||'Address unavailable'}</div>
+      ${srcLine}
+    </div>`);
+
+    if (chain.isDT) {
+      marker.on('click', () => {
+        selectedStore = store;
+        if (activeCircle) map.removeLayer(activeCircle);
+        activeCircle = L.circle([store.lat, store.lon], {
+          radius: radiusMiles*1609.34, color:'#3b82f6',
+          fillColor:'#3b82f6', fillOpacity:0.06, weight:1.5, dashArray:'6,4'
+        }).addTo(map);
+        renderInfoPanel();
+      });
+    }
+    group.addLayer(marker);
+  });
+
+  layerGroups[chain.id] = group;
+  storeData[chain.id] = stores;
+  dataSource[chain.id] = verified ? 'google' : 'osm';
+
+  if (visibility[chain.id]) group.addTo(map);
+
+  // Update count + source badge
+  const countEl = document.getElementById(`count-${chain.id}`);
+  if (countEl) countEl.textContent = stores.length;
+  const srcEl = document.getElementById(`src-${chain.id}`);
+  if (srcEl) { srcEl.textContent = verified ? 'G' : 'OSM'; srcEl.className = `layer-src ${verified?'google':'osm'}`; }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BUILD SIDEBAR LAYER CONTROLS
+// ═══════════════════════════════════════════════════════════════════════════
+function buildLayerControls() {
+  const list  = document.getElementById('layer-list');
+  const chips = document.getElementById('load-chips');
+  CHAINS.forEach(chain => {
+    visibility[chain.id] = true;
+    const row = document.createElement('label');
+    row.className = 'layer-row';
+    row.innerHTML = `
+      <input type="checkbox" checked data-id="${chain.id}"/>
+      <span class="layer-dot" style="background:${chain.color}"></span>
+      <span class="layer-name">${chain.label}</span>
+      <span class="layer-src osm" id="src-${chain.id}">OSM</span>
+      <span class="layer-count" id="count-${chain.id}">…</span>`;
+    row.querySelector('input').addEventListener('change', e => {
+      visibility[chain.id] = e.target.checked;
+      if (layerGroups[chain.id]) {
+        if (e.target.checked) map.addLayer(layerGroups[chain.id]);
+        else map.removeLayer(layerGroups[chain.id]);
+      }
+    });
+    list.appendChild(row);
+    const chip = document.createElement('div');
+    chip.className = 'load-chain-chip'; chip.id = `chip-${chain.id}`; chip.textContent = chain.label;
+    chips.appendChild(chip);
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// FETCH FROM OVERPASS (with US area filter)
+// ═══════════════════════════════════════════════════════════════════════════
+async function fetchFromOSM(chain) {
+  const chip = document.getElementById(`chip-${chain.id}`);
+  if (chip) chip.className = 'load-chain-chip loading';
+  const q = `[out:json][timeout:90];${chain.osmQuery}out center tags;`;
+  const url = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(q)}`;
+  try {
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const data = await resp.json();
+    const stores = data.elements
+      .filter(el => el.lat!=null||(el.center&&el.center.lat!=null))
+      .map(el => {
+        const lat=el.lat??el.center.lat, lon=el.lon??el.center.lon, t=el.tags||{};
+        const addr=[t['addr:housenumber']?t['addr:housenumber']+' '+(t['addr:street']||''):t['addr:street'],t['addr:city'],t['addr:state']].filter(Boolean).join(', ');
+        return { lat, lon, name: t.name||chain.label, address: addr, source: 'osm' };
+      });
+    if (chip) chip.className = 'load-chain-chip done';
+    return stores;
+  } catch(err) {
+    console.warn(`[CompMap] OSM failed for "${chain.label}":`, err);
+    if (chip) { chip.className = 'load-chain-chip'; chip.textContent = chain.label+' ⚠️'; }
+    return [];
+  }
+}
+
+async function loadAllOSM() {
+  const overlay  = document.getElementById('loading-overlay');
+  const statusEl = document.getElementById('loading-status');
+  for (let i=0; i<CHAINS.length; i++) {
+    const chain = CHAINS[i];
+    statusEl.textContent = `Fetching ${chain.label}… (${i+1}/${CHAINS.length})`;
+    const stores = await fetchFromOSM(chain);
+    plotChain(chain, stores, false);
+    if (i<CHAINS.length-1) await new Promise(r=>setTimeout(r,600));
+  }
+  overlay.style.display = 'none';
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// GOOGLE MAPS API — lazy loader
+// ═══════════════════════════════════════════════════════════════════════════
+let _googleReady = null;
+let _placesService = null;
+
+function ensureGoogleMaps(apiKey) {
+  if (_googleReady) return _googleReady;
+  _googleReady = new Promise((resolve, reject) => {
+    if (window.google && window.google.maps && window.google.maps.places) { resolve(); return; }
+    window.__compMapGoogleReady = () => {
+      // PlacesService needs a Map or Element
+      const div = document.createElement('div');
+      const gmap = new google.maps.Map(div, { center:{lat:39.5,lng:-98.35}, zoom:5 });
+      _placesService = new google.maps.places.PlacesService(gmap);
+      resolve();
+    };
+    const s = document.createElement('script');
+    s.src = `https://maps.googleapis.com/maps/api/js?key=${apiKey}&libraries=places&callback=__compMapGoogleReady`;
+    s.onerror = () => { _googleReady = null; reject(new Error('Failed to load Google Maps')); };
+    document.head.appendChild(s);
+  });
+  return _googleReady;
+}
+
+// Search Places for a single query within current map bounds, collecting all pages
+function placesTextSearch(query) {
+  return new Promise((resolve) => {
+    const b = map.getBounds();
+    const bounds = new google.maps.LatLngBounds(
+      new google.maps.LatLng(b.getSouth(), b.getWest()),
+      new google.maps.LatLng(b.getNorth(), b.getEast())
+    );
+    const all = [];
+
+    function page(paginationObj) {
+      const req = { query, bounds };
+      _placesService.textSearch(req, (results, status, pagination) => {
+        if (status === 'OK' && results) {
+          results.forEach(p => {
+            all.push({
+              lat: p.geometry.location.lat(),
+              lon: p.geometry.location.lng(),
+              name: p.name,
+              address: p.formatted_address || '',
+              placeId: p.place_id,
+              source: 'google'
+            });
+          });
+          // API requires 2s gap between pages
+          if (pagination && pagination.hasNextPage) {
+            setTimeout(() => { pagination.nextPage(); }, 2000);
+          } else {
+            resolve(all);
+          }
+        } else {
+          resolve(all);
+        }
+      });
+    }
+    page(null);
+  });
+}
+
+// Deduplicate by placeId (fall back to lat/lon proximity)
+function dedupeStores(stores) {
+  const seen = new Set();
+  return stores.filter(s => {
+    const key = s.placeId || `${s.lat.toFixed(4)},${s.lon.toFixed(4)}`;
+    if (seen.has(key)) return false;
+    seen.add(key); return true;
+  });
+}
+
+// Session cache key for current viewport + chain
+function viewportCacheKey(chainId) {
+  const b = map.getBounds();
+  return `gp_${chainId}_${b.getSouth().toFixed(2)}_${b.getWest().toFixed(2)}_${b.getNorth().toFixed(2)}_${b.getEast().toFixed(2)}`;
+}
+
+async function loadGooglePlacesForViewport() {
+  const apiKey = getGoogleKey();
+  if (!apiKey) {
+    alert('Please add your Google API key in the ⚙️ Settings tab first.');
+    return;
+  }
+
+  const btn = document.getElementById('reload-area-btn');
+  btn.disabled = true; btn.textContent = '↺ Loading…';
+
+  const statusEl = document.getElementById('loading-status');
+  const overlay  = document.getElementById('loading-overlay');
+  overlay.style.display = 'flex';
+
+  try {
+    await ensureGoogleMaps(apiKey);
+  } catch(e) {
+    overlay.style.display = 'none';
+    btn.disabled = false; btn.textContent = '↺ Reload area';
+    alert('Could not load Google Maps. Please check your API key in Settings.');
+    return;
+  }
+
+  for (let i=0; i<CHAINS.length; i++) {
+    const chain = CHAINS[i];
+    const chip  = document.getElementById(`chip-${chain.id}`);
+    if (chip) { chip.className = 'load-chain-chip google'; }
+    statusEl.textContent = `Google Places: ${chain.label}… (${i+1}/${CHAINS.length})`;
+
+    // Check session cache
+    const cacheKey = viewportCacheKey(chain.id);
+    const cached   = sessionStorage.getItem(cacheKey);
+    if (cached) {
+      plotChain(chain, JSON.parse(cached), true);
+      if (chip) chip.className = 'load-chain-chip done';
+      continue;
+    }
+
+    // Search all place queries for this chain
+    const allResults = [];
+    for (const q of chain.placesQueries) {
+      const res = await placesTextSearch(q);
+      allResults.push(...res);
+      await new Promise(r => setTimeout(r, 300));
+    }
+    const unique = dedupeStores(allResults);
+    sessionStorage.setItem(cacheKey, JSON.stringify(unique));
+    plotChain(chain, unique, true);
+    if (chip) chip.className = 'load-chain-chip done';
+  }
+
+  overlay.style.display = 'none';
+  btn.disabled = false; btn.textContent = '↺ Reload area';
+  document.getElementById('google-badge').className = 'visible';
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TAB NAVIGATION
+// ═══════════════════════════════════════════════════════════════════════════
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const t = btn.dataset.tab;
+    document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(`tab-${t}`).classList.add('active');
+    if (t === 'map') setTimeout(() => map.invalidateSize(), 50);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// DATA SOURCE TOGGLE
+// ═══════════════════════════════════════════════════════════════════════════
+document.querySelectorAll('.src-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    currentSource = btn.dataset.src;
+    document.querySelectorAll('.src-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    const reloadBtn = document.getElementById('reload-area-btn');
+    if (currentSource === 'google') {
+      reloadBtn.classList.add('visible');
+      document.getElementById('google-badge').className = 'visible';
+    } else {
+      reloadBtn.classList.remove('visible');
+      document.getElementById('google-badge').className = '';
+    }
+  });
+});
+
+document.getElementById('reload-area-btn').addEventListener('click', loadGooglePlacesForViewport);
+
+// ═══════════════════════════════════════════════════════════════════════════
+// RADIUS SLIDER
+// ═══════════════════════════════════════════════════════════════════════════
+document.getElementById('radius-slider').addEventListener('input', e => {
+  radiusMiles = parseInt(e.target.value, 10);
+  document.getElementById('radius-label').textContent = `${radiusMiles} mi`;
+  if (activeCircle) activeCircle.setRadius(radiusMiles*1609.34);
+  if (selectedStore) renderInfoPanel();
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SEARCH
+// ═══════════════════════════════════════════════════════════════════════════
+document.getElementById('search-input').addEventListener('keypress', async e => {
+  if (e.key !== 'Enter') return;
+  const q = e.target.value.trim(); if (!q) return;
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q+' USA')}&format=json&limit=1&countrycodes=us`,{headers:{'Accept-Language':'en'}});
+    const data = await res.json();
+    if (data.length) map.setView([parseFloat(data[0].lat), parseFloat(data[0].lon)], 11);
+  } catch(e) { console.warn('[CompMap] Search error:', e); }
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SETTINGS — token/key management
+// ═══════════════════════════════════════════════════════════════════════════
+function refreshKeyStatuses() {
+  const gk = getGoogleKey();
+  const mt = getMetaToken();
+  document.getElementById('google-key-status').textContent = gk ? '✓ API key saved' : 'No key saved — using OpenStreetMap';
+  document.getElementById('google-key-status').className  = `token-status ${gk?'ok':'missing'}`;
+  document.getElementById('meta-key-status').textContent  = mt ? '✓ Token saved' : 'No token saved';
+  document.getElementById('meta-key-status').className    = `token-status ${mt?'ok':'missing'}`;
+  if (gk) { document.getElementById('google-key-input').value = gk; document.getElementById('meta-key-input').value = mt; }
+  if (mt) { document.getElementById('meta-token-input').value = mt; document.getElementById('meta-key-input').value = mt; }
+}
+
+function makeSaveHandler(inputId, saveFn, statusFn) {
+  return () => {
+    const v = document.getElementById(inputId).value.trim();
+    saveFn(v);
+    refreshKeyStatuses();
+    statusFn();
+  };
+}
+
+document.getElementById('save-google-btn').addEventListener('click',
+  makeSaveHandler('google-key-input', setGoogleKey, () => {
+    const btn = document.getElementById('save-google-btn');
+    btn.textContent = '✓ Saved'; setTimeout(() => btn.textContent = 'Save', 1800);
+  })
+);
+document.getElementById('save-meta-settings-btn').addEventListener('click',
+  makeSaveHandler('meta-key-input', setMetaToken, () => {
+    const btn = document.getElementById('save-meta-settings-btn');
+    btn.textContent = '✓ Saved'; setTimeout(() => btn.textContent = 'Save', 1800);
+  })
+);
+// Promos tab also has a meta token row
+document.getElementById('save-meta-btn').addEventListener('click', () => {
+  const v = document.getElementById('meta-token-input').value.trim();
+  setMetaToken(v);
+  refreshKeyStatuses();
+  document.getElementById('meta-key-input').value = v;
+  const btn = document.getElementById('save-meta-btn');
+  btn.textContent = '✓ Saved'; setTimeout(() => btn.textContent = 'Save', 1800);
+  if (v) document.getElementById('promo-content').innerHTML = `<div class="no-token-msg"><div class="icon">✅</div><p>Token saved. Click <strong>Fetch Ads</strong> to load.</p></div>`;
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// META AD LIBRARY
+// ═══════════════════════════════════════════════════════════════════════════
+const META_FIELDS = 'id,page_name,ad_creation_time,ad_delivery_start_time,ad_creative_bodies,ad_creative_link_titles,ad_snapshot_url,spend,impressions';
+
+async function fetchMetaAds(searchTerm, token) {
+  const p = new URLSearchParams({ access_token:token, ad_reached_countries:'["US"]', ad_active_status:'ACTIVE', search_terms:searchTerm, fields:META_FIELDS, limit:'5' });
+  const resp = await fetch(`https://graph.facebook.com/v19.0/ads_archive?${p}`);
+  if (!resp.ok) { const e = await resp.json().catch(()=>({})); throw new Error(e.error?.message||`HTTP ${resp.status}`); }
+  return (await resp.json()).data || [];
+}
+
+function fmtDate(s) { if(!s) return ''; return new Date(s).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}); }
+function trunc(s,n) { if(!s||s.length<=n) return s||''; return s.slice(0,n)+'…'; }
+const googleAdsUrl = t => `https://adstransparency.google.com/?region=US&q=${encodeURIComponent(t)}`;
+const metaLibUrl   = t => `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=US&q=${encodeURIComponent(t)}&search_type=keyword_unordered`;
+
+function renderAdCard(ad, chain) {
+  const title = trunc((ad.ad_creative_link_titles||[])[0]||'',80);
+  const body  = trunc((ad.ad_creative_bodies||[])[0]||'',140);
+  const date  = fmtDate(ad.ad_delivery_start_time||ad.ad_creation_time);
+  const spend = ad.spend ? `$${ad.spend.lower_bound}–$${ad.spend.upper_bound}` : '';
+  return `<div class="ad-card">
+    <div class="ad-page">${ad.page_name||chain.label}</div>
+    ${title?`<div class="ad-title">${title}</div>`:''}
+    ${body ?`<div class="ad-body">${body}</div>`:''}
+    <div class="ad-meta">
+      ${date?`<span>${date}</span>`:''}
+      ${spend?`<span>${spend}</span>`:''}
+      ${ad.ad_snapshot_url?`<a class="ad-view-link" href="${ad.ad_snapshot_url}" target="_blank">View →</a>`:''}
+    </div>
+  </div>`;
+}
+
+async function fetchAllAds() {
+  const token = getMetaToken();
+  if (!token) { alert('Please save your Meta Ad Library token first (⚙️ Settings or top of this tab).'); return; }
+  const btn=document.getElementById('refresh-btn'), content=document.getElementById('promo-content'), checked=document.getElementById('last-checked');
+  btn.disabled=true; btn.innerHTML='<span class="spin-sm"></span> Fetching…';
+  content.innerHTML = '';
+  let hasError = false;
+  for (const chain of CHAINS.filter(c=>!c.isDT&&c.metaSearch)) {
+    const section = document.createElement('div'); section.className = 'promo-section';
+    section.innerHTML = `<div class="promo-section-header">
+      <span class="promo-section-dot" style="background:${chain.color}"></span>
+      <span class="promo-section-name">${chain.label}</span>
+      <a class="ext-link" href="${metaLibUrl(chain.metaSearch)}" target="_blank">Meta ↗</a>
+      <a class="ext-link" href="${googleAdsUrl(chain.googleSearch)}" target="_blank">Google ↗</a>
+    </div>
+    <div class="ads-container" id="ads-${chain.id}"><em style="font-size:12px;color:#6b7280">Loading…</em></div>`;
+    content.appendChild(section);
+    try {
+      const ads = await fetchMetaAds(chain.metaSearch, token);
+      const c = document.getElementById(`ads-${chain.id}`);
+      c.innerHTML = ads.length ? ads.map(a=>renderAdCard(a,chain)).join('') : `<div class="no-ads-msg">No active Meta ads found.</div>`;
+    } catch(err) {
+      document.getElementById(`ads-${chain.id}`).innerHTML = `<div class="no-ads-msg" style="color:#ef4444">⚠ ${err.message}</div>`;
+      hasError = true;
+    }
+    await new Promise(r=>setTimeout(r,300));
+  }
+  const now = new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+  checked.textContent = `Last fetched: ${now}${hasError?' (some errors)':''}`;
+  btn.disabled=false; btn.innerHTML='▶ Fetch Ads';
+}
+
+document.getElementById('refresh-btn').addEventListener('click', fetchAllAds);
+
+// ═══════════════════════════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════════════════════════
+buildLayerControls();
+refreshKeyStatuses();
+loadAllOSM();
+</script>
+</body>
+</html>
